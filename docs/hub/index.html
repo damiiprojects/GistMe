@@ -46,11 +46,33 @@
     scroll-snap-stop: always;
     position: relative;
     display: flex;
-    align-items: center;
     justify-content: center;
+    overflow: hidden;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+
+  /* The sharp, full-bleed image (set on .card) shows through on the sides;
+     .frame is the phone-shaped box in the middle holding a softly blurred
+     copy of the same image, like a mirror/frame effect. */
+  .frame {
+    position: relative;
+    width: 100%;
     overflow: hidden;
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* Blurred copy of the same image, behind the (unblurred) text content.
+     Sized past the frame's edges so the blur doesn't fade out at the border. */
+  .card-blur {
+    position: absolute;
+    inset: -10%;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    filter: blur(6px);
   }
 
   .card-inner {
@@ -59,22 +81,14 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
   }
 
-  /* On wide (desktop) viewports, keep the card phone-shaped and centered,
-     instead of stretching the background across the whole screen. */
+  /* On wide (desktop) viewports, keep the frame phone-shaped and centered,
+     instead of stretching the sharp background across the whole screen. */
   @media (min-width: 640px) {
-    .card {
+    .frame {
       width: min(100%, calc(100vh * 9 / 16));
       max-width: 480px;
-      margin: 0 auto;
-      border-radius: 12px;
-    }
-
-    .card-inner {
       border-radius: 12px;
     }
   }
@@ -344,28 +358,32 @@
     const card = document.createElement('section');
     card.className = 'card';
     card.dataset.index = i;
+    card.style.backgroundImage = `url('${bgImage}')`;
 
     card.innerHTML = `
-      <div class="card-inner" style="background-image: url('${bgImage}');">
-        <div class="placeholder-content">
-          <div class="placeholder-num">#${i + 1}</div>
-          <div class="placeholder-label">placeholder card</div>
-          <svg class="icon-shape" viewBox="0 0 24 24" fill="rgba(255,255,255,0.8)"><path d="M18 3H6c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 11l-3.5-4.5-2.5 3.01L8.5 9 5 14h14z"/></svg>
+      <div class="frame">
+        <div class="card-blur" style="background-image: url('${bgImage}');"></div>
+        <div class="card-inner">
+          <div class="placeholder-content">
+            <div class="placeholder-num">#${i + 1}</div>
+            <div class="placeholder-label">placeholder card</div>
+            <svg class="icon-shape" viewBox="0 0 24 24" fill="rgba(255,255,255,0.8)"><path d="M18 3H6c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 11l-3.5-4.5-2.5 3.01L8.5 9 5 14h14z"/></svg>
+          </div>
         </div>
-      </div>
-      <div class="vignette"></div>
-      <div class="rail">
-        <button class="rail-btn like-btn" aria-label="Like">
-          <div class="rail-icon">${heartIcon}</div>
-          <span class="rail-count like-count">${formatCount(likes)}</span>
-        </button>
-        <button class="rail-btn" aria-label="Share">
-          <div class="rail-icon">${shareIcon}</div>
-          <span class="rail-count">${formatCount(shares)}</span>
-        </button>
-      </div>
-      <div class="caption">
-        <div class="desc">${desc}</div>
+        <div class="vignette"></div>
+        <div class="rail">
+          <button class="rail-btn like-btn" aria-label="Like">
+            <div class="rail-icon">${heartIcon}</div>
+            <span class="rail-count like-count">${formatCount(likes)}</span>
+          </button>
+          <button class="rail-btn" aria-label="Share">
+            <div class="rail-icon">${shareIcon}</div>
+            <span class="rail-count">${formatCount(shares)}</span>
+          </button>
+        </div>
+        <div class="caption">
+          <div class="desc">${desc}</div>
+        </div>
       </div>
     `;
 
@@ -430,8 +448,11 @@
 
   // Re-roll backgrounds if the device/browser color theme changes
   darkSchemeQuery.addEventListener('change', () => {
-    scroller.querySelectorAll('.card-inner').forEach(el => {
-      el.style.backgroundImage = `url('${pickRandomBg()}')`;
+    scroller.querySelectorAll('.card').forEach(cardEl => {
+      const bg = `url('${pickRandomBg()}')`;
+      cardEl.style.backgroundImage = bg;
+      const blurLayer = cardEl.querySelector('.card-blur');
+      if (blurLayer) blurLayer.style.backgroundImage = bg;
     });
   });
 
