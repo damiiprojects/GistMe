@@ -173,6 +173,75 @@
     white-space: pre-line;
   }
 
+  /* --- Summary → full gist, horizontal swipe-right pager --- */
+  .gist-pager {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+    scrollbar-width: none;
+  }
+
+  .gist-pager::-webkit-scrollbar { display: none; }
+
+  .gist-page {
+    flex: 0 0 100%;
+    width: 100%;
+    box-sizing: border-box;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 28px;
+  }
+
+  .gist-swipe-hint {
+    margin-top: 16px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    opacity: 0.65;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .gist-page-dots {
+    position: absolute;
+    bottom: 10px;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    gap: 5px;
+    pointer-events: none;
+  }
+
+  .gist-page-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.35);
+    transition: background 0.2s ease;
+  }
+
+  body.theme-light .gist-page-dot {
+    background: rgba(0,0,0,0.3);
+  }
+
+  .gist-page-dot.active {
+    background: rgba(255,255,255,0.95);
+  }
+
+  body.theme-light .gist-page-dot.active {
+    background: rgba(0,0,0,0.85);
+  }
+
   /* subtle film-grain / vignette overlay for depth */
   .vignette {
     position: absolute;
@@ -595,17 +664,123 @@
 
   function placeholderContentHtml(i) {
     return `
-      <div class="placeholder-num">#${i + 1}</div>
-      <div class="placeholder-label">placeholder card</div>
-      <svg class="icon-shape" viewBox="0 0 24 24" fill="rgba(255,255,255,0.8)"><path d="M18 3H6c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 11l-3.5-4.5-2.5 3.01L8.5 9 5 14h14z"/></svg>
+      <div class="placeholder-content">
+        <div class="placeholder-num">#${i + 1}</div>
+        <div class="placeholder-label">placeholder card</div>
+        <svg class="icon-shape" viewBox="0 0 24 24" fill="rgba(255,255,255,0.8)"><path d="M18 3H6c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 11l-3.5-4.5-2.5 3.01L8.5 9 5 14h14z"/></svg>
+      </div>
     `;
   }
 
+  // --- Long-gist pagination: a short summary first, then the full text
+  // split into screen-sized pages, swiped through left-to-right. -------
+  const SWIPE_CHEVRON = `<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><path d="M9 6l6 6-6 6"/></svg>`;
+
+  let cachedPageCapacity = null;
+  function getPageCapacity() {
+    if (cachedPageCapacity) return cachedPageCapacity;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const frameWidth = vw >= 640 ? Math.min(vw, vh * 9 / 16, 480) : vw;
+    cachedPageCapacity = {
+      width: Math.max(frameWidth - 38 * 2 - 56, 100),
+      height: Math.max(vh - 72 - 134 - 40, 100)
+    };
+    return cachedPageCapacity;
+  }
+  window.addEventListener('resize', () => { cachedPageCapacity = null; });
+
+  const pageMeasurer = document.createElement('div');
+  pageMeasurer.className = 'gist-text';
+  pageMeasurer.style.cssText = 'position:fixed; left:-9999px; top:0; visibility:hidden; pointer-events:none;';
+  document.body.appendChild(pageMeasurer);
+
+  // Splits text into chunks that each fit within capacity, breaking only
+  // at word boundaries. Capped at 6 pages as a safety valve.
+  function splitIntoPages(text, capacity) {
+    pageMeasurer.style.width = capacity.width + 'px';
+    const fits = (str) => {
+      pageMeasurer.textContent = str;
+      return pageMeasurer.scrollHeight <= capacity.height;
+    };
+
+    const pages = [];
+    let remaining = text;
+    while (remaining.length && pages.length < 6) {
+      if (fits(remaining)) { pages.push(remaining); remaining = ''; break; }
+      let lo = 1, hi = remaining.length;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (fits(remaining.slice(0, mid))) lo = mid; else hi = mid - 1;
+      }
+      let cut = lo;
+      const lastSpace = remaining.lastIndexOf(' ', cut);
+      if (lastSpace > 20) cut = lastSpace;
+      pages.push(remaining.slice(0, cut).trim());
+      remaining = remaining.slice(cut).trim();
+    }
+    if (remaining.length) pages.push(remaining);
+    return pages;
+  }
+
+  function deriveSummary(text) {
+    const SUMMARY_MAX = 140;
+    if (text.length <= SUMMARY_MAX) return text;
+    const slice = text.slice(0, SUMMARY_MAX);
+    const lastSpace = slice.lastIndexOf(' ');
+    const cut = lastSpace > 40 ? lastSpace : SUMMARY_MAX;
+    return text.slice(0, cut).trim() + '…';
+  }
+
   function gistContentHtml(gist) {
+    const category = escapeHtml(gist.category || 'gist');
+    const fullPages = splitIntoPages(gist.text, getPageCapacity());
+
+    if (fullPages.length <= 1) {
+      return `
+        <div class="placeholder-content">
+          <div class="gist-category">${category}</div>
+          <div class="gist-text">${escapeHtml(gist.text)}</div>
+        </div>
+      `;
+    }
+
+    const pageHtml = [`
+      <div class="gist-page">
+        <div class="placeholder-content">
+          <div class="gist-category">${category}</div>
+          <div class="gist-text">${escapeHtml(deriveSummary(gist.text))}</div>
+          <div class="gist-swipe-hint">Full gist ${SWIPE_CHEVRON}</div>
+        </div>
+      </div>
+    `];
+    fullPages.forEach(chunk => {
+      pageHtml.push(`
+        <div class="gist-page">
+          <div class="placeholder-content">
+            <div class="gist-text">${escapeHtml(chunk)}</div>
+          </div>
+        </div>
+      `);
+    });
+
+    const dots = pageHtml.map((_, idx) => `<span class="gist-page-dot${idx === 0 ? ' active' : ''}"></span>`).join('');
+
     return `
-      <div class="gist-category">${escapeHtml(gist.category || 'gist')}</div>
-      <div class="gist-text">${escapeHtml(gist.text)}</div>
+      <div class="gist-pager">${pageHtml.join('')}</div>
+      <div class="gist-page-dots">${dots}</div>
     `;
+  }
+
+  // Keep a card's page-position dots in sync as the user swipes its pager.
+  function wirePagerDots(cardEl) {
+    const pager = cardEl.querySelector('.gist-pager');
+    if (!pager) return;
+    const dots = Array.from(cardEl.querySelectorAll('.gist-page-dot'));
+    pager.addEventListener('scroll', () => {
+      const idx = Math.round(pager.scrollLeft / pager.clientWidth);
+      dots.forEach((d, di) => d.classList.toggle('active', di === idx));
+    }, { passive: true });
   }
 
   function buildCard(i) {
@@ -624,9 +799,7 @@
         <div class="inner-box">
           <div class="card-blur" style="background-image: url('${bgImage}');"></div>
           <div class="card-inner">
-            <div class="placeholder-content">
-              ${gist ? gistContentHtml(gist) : placeholderContentHtml(i)}
-            </div>
+            ${gist ? gistContentHtml(gist) : placeholderContentHtml(i)}
           </div>
         </div>
         <div class="vignette"></div>
@@ -683,6 +856,8 @@
       logInteraction('share', card.dataset.cardId);
     });
 
+    wirePagerDots(card);
+
     return card;
   }
 
@@ -737,8 +912,11 @@
       const gist = cardContentFor(i);
       if (!gist) return;
       cardEl.dataset.cardId = gist.id;
-      const contentEl = cardEl.querySelector('.placeholder-content');
-      if (contentEl) contentEl.innerHTML = gistContentHtml(gist);
+      const innerEl = cardEl.querySelector('.card-inner');
+      if (innerEl) {
+        innerEl.innerHTML = gistContentHtml(gist);
+        wirePagerDots(cardEl);
+      }
     });
   }
 
