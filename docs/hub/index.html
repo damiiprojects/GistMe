@@ -119,15 +119,17 @@
     pointer-events: none;
   }
 
-  /* --- Right-side action rail --- */
+  /* --- Bottom-center action buttons --- */
   .rail {
     position: absolute;
-    right: 12px;
-    bottom: 110px;
+    left: 0;
+    right: 0;
+    bottom: 36px;
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
-    gap: 22px;
+    justify-content: center;
+    gap: 48px;
     z-index: 5;
     padding-bottom: env(safe-area-inset-bottom);
   }
@@ -183,18 +185,11 @@
   .caption {
     position: absolute;
     left: 18px;
-    right: 90px;
-    bottom: 36px;
+    right: 18px;
+    bottom: 110px;
     color: #fff;
+    text-align: center;
     z-index: 5;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-
-  .caption .user {
-    font-weight: 700;
-    font-size: 1rem;
-    margin-bottom: 6px;
-    text-shadow: 0 1px 8px rgba(0,0,0,0.5);
   }
 
   .caption .desc {
@@ -255,7 +250,7 @@
   /* --- First-run hint --- */
   #hint {
     position: fixed;
-    bottom: 28px;
+    bottom: 170px;
     left: 0;
     right: 0;
     display: flex;
@@ -319,7 +314,6 @@
     return BG_DIR + set[Math.floor(Math.random() * set.length)];
   }
 
-  const USERS = ['@wanderer', '@studio.cuts', '@nightowl', '@pixel.dreams', '@quietstorm', '@lo_fi_lane', '@northbound', '@afterglow', '@tiny.motion', '@driftclub'];
   const DESCS = [
     'Placeholder card — swap this for real content ✨',
     'Just a sample card riding the feed 🌊',
@@ -339,15 +333,12 @@
   const hint = document.getElementById('hint');
 
   const heartIcon = `<svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
-  const commentIcon = `<svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>`;
   const shareIcon = `<svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L7.04 9.81C6.5 9.31 5.79 9 5 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>`;
 
   function buildCard(i) {
     const bgImage = pickRandomBg();
-    const user = USERS[i % USERS.length];
     const desc = DESCS[i % DESCS.length].replace('{n}', i + 1);
     const likes = (1200 + (i * 317) % 48000);
-    const comments = (20 + (i * 53) % 900);
     const shares = (5 + (i * 29) % 300);
 
     const card = document.createElement('section');
@@ -368,17 +359,12 @@
           <div class="rail-icon">${heartIcon}</div>
           <span class="rail-count like-count">${formatCount(likes)}</span>
         </button>
-        <button class="rail-btn" aria-label="Comment">
-          <div class="rail-icon">${commentIcon}</div>
-          <span class="rail-count">${formatCount(comments)}</span>
-        </button>
         <button class="rail-btn" aria-label="Share">
           <div class="rail-icon">${shareIcon}</div>
           <span class="rail-count">${formatCount(shares)}</span>
         </button>
       </div>
       <div class="caption">
-        <div class="user">${user}</div>
         <div class="desc">${desc}</div>
       </div>
     `;
