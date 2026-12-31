@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>TikTok-Style Card Scroller</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<style>
+  :root {
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: pan-y;
+    -webkit-tap-highlight-color: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  #scroller {
+    height: 100dvh;
+    height: 100vh;
+    width: 100%;
+    overflow-y: scroll;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    scroll-snap-type: y mandatory;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    position: relative;
+  }
+
+  #scroller::-webkit-scrollbar { display: none; }
+  #scroller { scrollbar-width: none; }
+
+  .card {
+    height: 100dvh;
+    height: 100vh;
+    width: 100%;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .card-inner {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .placeholder-content {
+    color: rgba(255,255,255,0.92);
+    text-align: center;
+    user-select: none;
+    -webkit-user-select: none;
+    text-shadow: 0 2px 18px rgba(0,0,0,0.35);
+  }
+
+  .placeholder-num {
+    font-size: 7rem;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -2px;
+    opacity: 0.95;
+  }
+
+  .placeholder-label {
+    margin-top: 10px;
+    font-size: 1.05rem;
+    font-weight: 500;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    opacity: 0.75;
+  }
+
+  .icon-shape {
+    margin-top: 28px;
+    width: 64px;
+    height: 64px;
+    opacity: 0.5;
+  }
+
+  /* subtle film-grain / vignette overlay for depth */
+  .vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 40%, rgba(0,0,0,0.35) 100%);
+    pointer-events: none;
+  }
+
+  /* --- Right-side action rail --- */
+  .rail {
+    position: absolute;
+    right: 12px;
+    bottom: 110px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+    z-index: 5;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .rail-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    background: none;
+    border: none;
+    color: #fff;
+    cursor: pointer;
+    font-family: inherit;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .rail-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.14);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+
+  .rail-btn:active .rail-icon {
+    transform: scale(0.88);
+    background: rgba(255,255,255,0.28);
+  }
+
+  .rail-icon.liked {
+    background: rgba(255,59,92,0.9);
+  }
+
+  .rail-icon svg {
+    width: 24px;
+    height: 24px;
+    fill: #fff;
+  }
+
+  .rail-count {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-shadow: 0 1px 6px rgba(0,0,0,0.5);
+  }
+
+  /* --- Bottom caption --- */
+  .caption {
+    position: absolute;
+    left: 18px;
+    right: 90px;
+    bottom: 36px;
+    color: #fff;
+    z-index: 5;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .caption .user {
+    font-weight: 700;
+    font-size: 1rem;
+    margin-bottom: 6px;
+    text-shadow: 0 1px 8px rgba(0,0,0,0.5);
+  }
+
+  .caption .desc {
+    font-size: 0.88rem;
+    opacity: 0.85;
+    line-height: 1.35;
+    text-shadow: 0 1px 8px rgba(0,0,0,0.5);
+  }
+
+  /* --- Progress dots (left side) --- */
+  #progress {
+    position: fixed;
+    top: 50%;
+    left: 10px;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.35);
+    transition: all 0.25s ease;
+  }
+
+  .dot.active {
+    background: #fff;
+    height: 16px;
+    border-radius: 3px;
+  }
+
+  /* --- Top label --- */
+  #top-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    padding-top: calc(16px + env(safe-area-inset-top));
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  #top-bar span {
+    color: #fff;
+    font-weight: 700;
+    font-size: 1.05rem;
+    letter-spacing: 0.5px;
+    text-shadow: 0 1px 10px rgba(0,0,0,0.5);
+  }
+
+  /* --- First-run hint --- */
+  #hint {
+    position: fixed;
+    bottom: 28px;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    z-index: 20;
+    pointer-events: none;
+    transition: opacity 0.5s ease;
+  }
+
+  #hint .pill {
+    background: rgba(0,0,0,0.5);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 9px 16px;
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  @keyframes bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+
+  .bob-icon {
+    animation: bob 1.4s ease-in-out infinite;
+    width: 16px;
+    height: 16px;
+  }
+</style>
+</head>
+<body>
+
+<div id="top-bar"><span>For You</span></div>
+<div id="progress"></div>
+<div id="hint">
+  <div class="pill">
+    <svg class="bob-icon" viewBox="0 0 24 24" fill="#fff"><path d="M12 21l-8-8 1.41-1.41L12 18.17l6.59-6.58L20 13l-8 8z"/><path d="M12 13L4 5l1.41-1.41L12 10.17l6.59-6.58L20 5l-8 8z" opacity="0.5"/></svg>
+    Swipe up for next
+  </div>
+</div>
+
+<div id="scroller"></div>
+
+<script>
+(function () {
+  const PALETTES = [
+    ['#ff5f6d', '#a84fff'],
+    ['#2af598', '#009efd'],
+    ['#fa709a', '#fee140'],
+    ['#30cfd0', '#330867'],
+    ['#f857a6', '#ff5858'],
+    ['#4568dc', '#b06ab3'],
+    ['#0ba360', '#3cba92'],
+    ['#ee9ca7', '#ffdde1'],
+    ['#2193b0', '#6dd5ed'],
+    ['#ff512f', '#dd2476'],
+    ['#11998e', '#38ef7d'],
+    ['#8e2de2', '#4a00e0'],
+  ];
+
+  const USERS = ['@wanderer', '@studio.cuts', '@nightowl', '@pixel.dreams', '@quietstorm', '@lo_fi_lane', '@northbound', '@afterglow', '@tiny.motion', '@driftclub'];
+  const DESCS = [
+    'Placeholder card — swap this for real content ✨',
+    'Just a sample card riding the feed 🌊',
+    'Card template, ready for your media 🎬',
+    'Scroll vibes only 🔥 #placeholder',
+    'This spot is waiting for your video 📹',
+    'Design in progress... looks good though 👀',
+    'Infinite scroll, zero content, all style 💅',
+    'Drop your clip here later 🎞️',
+    'Mock card #{n} reporting for duty 🫡',
+    'Feels real, isn\'t real (yet) 🪄',
+  ];
+
+  const CARD_COUNT = 24;
+  const scroller = document.getElementById('scroller');
+  const progressEl = document.getElementById('progress');
+  const hint = document.getElementById('hint');
+
+  const heartIcon = `<svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
+  const commentIcon = `<svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>`;
+  const shareIcon = `<svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L7.04 9.81C6.5 9.31 5.79 9 5 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>`;
+
+  function buildCard(i) {
+    const [c1, c2] = PALETTES[i % PALETTES.length];
+    const angle = (i * 37) % 360;
+    const user = USERS[i % USERS.length];
+    const desc = DESCS[i % DESCS.length].replace('{n}', i + 1);
+    const likes = (1200 + (i * 317) % 48000);
+    const comments = (20 + (i * 53) % 900);
+    const shares = (5 + (i * 29) % 300);
+
+    const card = document.createElement('section');
+    card.className = 'card';
+    card.dataset.index = i;
+
+    card.innerHTML = `
+      <div class="card-inner" style="background: linear-gradient(${angle}deg, ${c1}, ${c2});">
+        <div class="placeholder-content">
+          <div class="placeholder-num">#${i + 1}</div>
+          <div class="placeholder-label">placeholder card</div>
+          <svg class="icon-shape" viewBox="0 0 24 24" fill="rgba(255,255,255,0.8)"><path d="M18 3H6c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 11l-3.5-4.5-2.5 3.01L8.5 9 5 14h14z"/></svg>
+        </div>
+      </div>
+      <div class="vignette"></div>
+      <div class="rail">
+        <button class="rail-btn like-btn" aria-label="Like">
+          <div class="rail-icon">${heartIcon}</div>
+          <span class="rail-count like-count">${formatCount(likes)}</span>
+        </button>
+        <button class="rail-btn" aria-label="Comment">
+          <div class="rail-icon">${commentIcon}</div>
+          <span class="rail-count">${formatCount(comments)}</span>
+        </button>
+        <button class="rail-btn" aria-label="Share">
+          <div class="rail-icon">${shareIcon}</div>
+          <span class="rail-count">${formatCount(shares)}</span>
+        </button>
+      </div>
+      <div class="caption">
+        <div class="user">${user}</div>
+        <div class="desc">${desc}</div>
+      </div>
+    `;
+
+    const likeBtn = card.querySelector('.like-btn');
+    const likeIcon = card.querySelector('.like-btn .rail-icon');
+    const likeCount = card.querySelector('.like-count');
+    let liked = false;
+    likeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      liked = !liked;
+      likeIcon.classList.toggle('liked', liked);
+      likeCount.textContent = formatCount(liked ? likes + 1 : likes);
+    });
+
+    return card;
+  }
+
+  function formatCount(n) {
+    if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+    if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+    return String(n);
+  }
+
+  function buildDots() {
+    progressEl.innerHTML = '';
+    for (let i = 0; i < CARD_COUNT; i++) {
+      const d = document.createElement('div');
+      d.className = 'dot';
+      progressEl.appendChild(d);
+    }
+  }
+
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < CARD_COUNT; i++) frag.appendChild(buildCard(i));
+  scroller.appendChild(frag);
+  buildDots();
+
+  const dots = Array.from(progressEl.children);
+
+  function setActiveDot(idx) {
+    dots.forEach(d => d.classList.remove('active'));
+    if (dots[idx]) dots[idx].classList.add('active');
+  }
+
+  let currentIndex = 0;
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting && entry.intersectionRatio > 0.6) {
+        const idx = Number(entry.target.dataset.index);
+        currentIndex = idx;
+        setActiveDot(idx);
+        if (idx > 0 && hint.style.display !== 'none') {
+          hint.style.opacity = '0';
+          setTimeout(() => { hint.style.display = 'none'; }, 500);
+        }
+      }
+    });
+  }, { root: scroller, threshold: [0, 0.6, 1] });
+
+  Array.from(scroller.children).forEach(c => io.observe(c));
+  setActiveDot(0);
+
+  // Keyboard support: ArrowUp / ArrowDown / PageUp / PageDown
+  window.addEventListener('keydown', (e) => {
+    const cards = Array.from(scroller.children);
+    if (e.key === 'ArrowDown' || e.key === 'PageDown') {
+      e.preventDefault();
+      const next = cards[Math.min(currentIndex + 1, cards.length - 1)];
+      next.scrollIntoView({ behavior: 'smooth' });
+    } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
+      e.preventDefault();
+      const prev = cards[Math.max(currentIndex - 1, 0)];
+      prev.scrollIntoView({ behavior: 'smooth' });
+    }
+  });
+})();
+</script>
+</body>
+</html>
