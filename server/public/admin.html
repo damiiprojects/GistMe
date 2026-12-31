@@ -70,7 +70,7 @@
 <body>
 <div class="card">
   <h1>Add a gist</h1>
-  <p class="sub">Paste the gist text, pick a category, hit submit. It goes live on the feed right away.</p>
+  <p class="sub">The hook is its own separate teaser (panel 1, gets someone to keep reading) -- the full gist text always lives from panel 2 on, however short or long it is.</p>
 
   <div id="keyGate">
     <label>Admin key</label>
@@ -81,7 +81,10 @@
   </div>
 
   <form id="form">
-    <label>Gist text</label>
+    <label>Hook <span style="font-weight:400; opacity:0.6;">(panel 1 -- the teaser, not the gist itself)</span></label>
+    <textarea id="hook" placeholder="My coursemate has been running the kind of double life that would make a Nollywood scriptwriter jealous." required style="min-height: 70px;"></textarea>
+
+    <label>Full gist <span style="font-weight:400; opacity:0.6;">(panel 2 onward, always -- even if short)</span></label>
     <textarea id="text" placeholder="So apparently my cousin's &quot;business trip&quot; to Abuja was actually..." required></textarea>
 
     <label>Category</label>
@@ -137,6 +140,7 @@
     const key = getStoredKey();
     if (!key) { keyGate.style.display = 'block'; return; }
 
+    const hook = document.getElementById('hook').value.trim();
     const text = document.getElementById('text').value.trim();
     const category = document.getElementById('category').value.trim();
     const toneTags = document.getElementById('toneTags').value
@@ -151,16 +155,17 @@
       const res = await fetch('/api/gists', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-admin-key': key },
-        body: JSON.stringify({ text, category, tone_tags: toneTags, status }),
+        body: JSON.stringify({ hook, text, category, tone_tags: toneTags, status }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'failed');
 
       msg.textContent = 'Added! id ' + data.id;
       msg.className = 'ok';
+      document.getElementById('hook').value = '';
       document.getElementById('text').value = '';
       document.getElementById('toneTags').value = '';
-      document.getElementById('text').focus();
+      document.getElementById('hook').focus();
     } catch (err) {
       msg.textContent = 'Error: ' + err.message;
       msg.className = 'err';

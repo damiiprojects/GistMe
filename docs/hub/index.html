@@ -694,7 +694,7 @@
     try {
       const { data, error } = await sb
         .from('gist_cards')
-        .select('id,text,category,tone_tags')
+        .select('id,text,hook,category,tone_tags')
         .eq('status', 'live')
         .limit(200);
       if (error || !data || !data.length) return;
@@ -788,28 +788,24 @@
   // down into the page dots.
   const FULL_PAGE_TOP_PADDING = 56;
 
+  // Panel 1 is always a hook -- a teaser distinct from the gist itself,
+  // meant to get someone to keep reading. The actual gist always starts
+  // at panel 2, however short it is: there's no "it already fits, skip
+  // the pager" shortcut here, because the hook and the gist are never
+  // the same content. Rows seeded before the hook column existed fall
+  // back to a derived teaser so they still render sensibly.
   function gistContentHtml(gist) {
     const category = escapeHtml(gist.category || 'gist');
     const capacity = getPageCapacity();
-    const singlePageFits = splitIntoPages(gist.text, capacity).length <= 1;
-
-    if (singlePageFits) {
-      return `
-        <div class="placeholder-content">
-          <div class="gist-category">${category}</div>
-          <div class="gist-text">${escapeHtml(gist.text)}</div>
-        </div>
-      `;
-    }
-
     const fullCapacity = { width: capacity.width, height: Math.max(capacity.height - FULL_PAGE_TOP_PADDING, 100) };
     const fullPages = splitIntoPages(gist.text, fullCapacity);
+    const hookText = gist.hook && gist.hook.trim() ? gist.hook : deriveSummary(gist.text);
 
     const pageHtml = [`
       <div class="gist-page gist-page--summary">
         <div class="placeholder-content">
           <div class="gist-category">${category}</div>
-          <div class="gist-text">${escapeHtml(deriveSummary(gist.text))}</div>
+          <div class="gist-text">${escapeHtml(hookText)}</div>
           <div class="gist-swipe-hint">Full gist ${SWIPE_CHEVRON}</div>
         </div>
       </div>

@@ -29,15 +29,16 @@ app.post('/api/gists', async (req, res) => {
     return res.status(401).json({ error: 'unauthorized' });
   }
 
-  const { text, category, tone_tags, status } = req.body || {};
-  if (!text || !String(text).trim() || !category || !String(category).trim()) {
-    return res.status(400).json({ error: 'text and category are required' });
+  const { text, hook, category, tone_tags, status } = req.body || {};
+  if (!text || !String(text).trim() || !hook || !String(hook).trim() || !category || !String(category).trim()) {
+    return res.status(400).json({ error: 'hook, text and category are required' });
   }
 
   const { data, error } = await supabase
     .from('gist_cards')
     .insert({
       text: String(text).trim(),
+      hook: String(hook).trim(),
       category: String(category).trim(),
       tone_tags: Array.isArray(tone_tags) ? tone_tags.filter(Boolean) : [],
       status: status === 'pending' ? 'pending' : 'live',
