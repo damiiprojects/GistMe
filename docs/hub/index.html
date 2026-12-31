@@ -125,6 +125,11 @@
     text-shadow: 0 2px 18px rgba(0,0,0,0.35);
   }
 
+  body.theme-light .placeholder-content {
+    color: rgba(0,0,0,0.88);
+    text-shadow: 0 2px 18px rgba(255,255,255,0.45);
+  }
+
   .placeholder-num {
     font-size: 7rem;
     font-weight: 800;
@@ -186,6 +191,10 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  body.theme-light .rail-btn {
+    color: #000;
+  }
+
   .rail-icon {
     width: 46px;
     height: 46px;
@@ -198,12 +207,21 @@
     transition: transform 0.15s ease, background 0.15s ease;
   }
 
+  body.theme-light .rail-icon {
+    background: rgba(0,0,0,0.14);
+  }
+
   .rail-btn:active .rail-icon {
     transform: scale(0.88);
     background: rgba(255,255,255,0.28);
   }
 
-  .rail-icon.liked {
+  body.theme-light .rail-btn:active .rail-icon {
+    background: rgba(0,0,0,0.28);
+  }
+
+  .rail-icon.liked,
+  body.theme-light .rail-icon.liked {
     background: rgba(255,59,92,0.9);
   }
 
@@ -213,28 +231,23 @@
     fill: #fff;
   }
 
+  body.theme-light .rail-icon svg {
+    fill: #000;
+  }
+
+  .rail-icon.liked svg,
+  body.theme-light .rail-icon.liked svg {
+    fill: #fff;
+  }
+
   .rail-count {
     font-size: 0.72rem;
     font-weight: 600;
     text-shadow: 0 1px 6px rgba(0,0,0,0.5);
   }
 
-  /* --- Bottom caption --- */
-  .caption {
-    position: absolute;
-    left: 18px;
-    right: 18px;
-    bottom: 110px;
-    color: #fff;
-    text-align: center;
-    z-index: 5;
-  }
-
-  .caption .desc {
-    font-size: 0.88rem;
-    opacity: 0.85;
-    line-height: 1.35;
-    text-shadow: 0 1px 8px rgba(0,0,0,0.5);
+  body.theme-light .rail-count {
+    text-shadow: 0 1px 6px rgba(255,255,255,0.6);
   }
 
   /* --- Progress dots (left side) --- */
@@ -264,6 +277,14 @@
     border-radius: 3px;
   }
 
+  body.theme-light .dot {
+    background: rgba(0,0,0,0.35);
+  }
+
+  body.theme-light .dot.active {
+    background: #000;
+  }
+
   /* --- Top label --- */
   #top-bar {
     position: fixed;
@@ -285,7 +306,12 @@
     text-shadow: 0 1px 10px rgba(0,0,0,0.5);
   }
 
-  /* --- First-run hint --- */
+  body.theme-light #top-bar span {
+    color: #000;
+    text-shadow: 0 1px 10px rgba(255,255,255,0.6);
+  }
+
+  /* --- "Swipe up" hint: appears after a few seconds of sitting on a card --- */
   #hint {
     position: fixed;
     bottom: 170px;
@@ -295,6 +321,7 @@
     justify-content: center;
     z-index: 20;
     pointer-events: none;
+    opacity: 0;
     transition: opacity 0.5s ease;
   }
 
@@ -339,8 +366,10 @@
 <script>
 (function () {
   const BG_DIR = '../bg/';
-  const BG_WHITE = ['1W.jpg', '2W.jpg', '3W.jpg', '4W.jpg', '5W.jpg', '6W.jpg', '7W.jpg'];
-  const BG_BLACK = ['1B.jpg', '2B.jpg', '3B.jpg', '4B.jpg', '5B.jpg', '6B.jpg', '7B.jpg'];
+  const BG_MANIFEST_URL = 'https://api.github.com/repos/damiiprojects/GistMe/contents/docs/bg';
+  // Fallback set, used until (or unless) the live file listing above loads.
+  let BG_WHITE = ['1W.jpg', '2W.jpg', '3W.jpg', '4W.jpg', '5W.jpg', '6W.jpg', '7W.jpg'];
+  let BG_BLACK = ['1B.jpg', '2B.jpg', '3B.jpg', '4B.jpg', '5B.jpg', '6B.jpg', '7B.jpg'];
   const darkSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
   function currentBgSet() {
@@ -357,19 +386,6 @@
     return BG_DIR + set[Math.floor(Math.random() * set.length)];
   }
 
-  const DESCS = [
-    'Placeholder card — swap this for real content ✨',
-    'Just a sample card riding the feed 🌊',
-    'Card template, ready for your media 🎬',
-    'Scroll vibes only 🔥 #placeholder',
-    'This spot is waiting for your video 📹',
-    'Design in progress... looks good though 👀',
-    'Infinite scroll, zero content, all style 💅',
-    'Drop your clip here later 🎞️',
-    'Mock card #{n} reporting for duty 🫡',
-    'Feels real, isn\'t real (yet) 🪄',
-  ];
-
   const CARD_COUNT = 24;
   const scroller = document.getElementById('scroller');
   const progressEl = document.getElementById('progress');
@@ -380,7 +396,6 @@
 
   function buildCard(i) {
     const bgImage = pickRandomBg();
-    const desc = DESCS[i % DESCS.length].replace('{n}', i + 1);
     const likes = (1200 + (i * 317) % 48000);
     const shares = (5 + (i * 29) % 300);
 
@@ -410,9 +425,6 @@
             <div class="rail-icon">${shareIcon}</div>
             <span class="rail-count">${formatCount(shares)}</span>
           </button>
-        </div>
-        <div class="caption">
-          <div class="desc">${desc}</div>
         </div>
       </div>
     `;
@@ -459,15 +471,24 @@
   }
 
   let currentIndex = 0;
+  let hintTimer = null;
+
+  // Hide the hint right away, then show it again only after the user has
+  // stayed on the current card for a few seconds without scrolling.
+  function scheduleHint() {
+    clearTimeout(hintTimer);
+    hint.style.opacity = '0';
+    hintTimer = setTimeout(() => { hint.style.opacity = '1'; }, 3000);
+  }
+
   const io = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
       if (entry.isIntersecting && entry.intersectionRatio > 0.6) {
         const idx = Number(entry.target.dataset.index);
-        currentIndex = idx;
-        setActiveDot(idx);
-        if (idx > 0 && hint.style.display !== 'none') {
-          hint.style.opacity = '0';
-          setTimeout(() => { hint.style.display = 'none'; }, 500);
+        if (idx !== currentIndex) {
+          currentIndex = idx;
+          setActiveDot(idx);
+          scheduleHint();
         }
       }
     });
@@ -475,10 +496,9 @@
 
   Array.from(scroller.children).forEach(c => io.observe(c));
   setActiveDot(0);
+  scheduleHint();
 
-  // Re-roll backgrounds if the device/browser color theme changes
-  darkSchemeQuery.addEventListener('change', () => {
-    syncThemeClass();
+  function rerollAllCardBackgrounds() {
     scroller.querySelectorAll('.card').forEach(cardEl => {
       const bg = `url('${pickRandomBg()}')`;
       const frameEl = cardEl.querySelector('.frame');
@@ -486,7 +506,42 @@
       const blurLayer = cardEl.querySelector('.card-blur');
       if (blurLayer) blurLayer.style.backgroundImage = bg;
     });
+  }
+
+  // Re-roll backgrounds if the device/browser color theme changes
+  darkSchemeQuery.addEventListener('change', () => {
+    syncThemeClass();
+    rerollAllCardBackgrounds();
   });
+
+  // Pull the live list of files in docs/bg so new backgrounds dropped into
+  // that folder (named like "8W.jpg" / "9B.jpg") show up with no code change.
+  async function loadBgManifest() {
+    try {
+      const res = await fetch(BG_MANIFEST_URL);
+      if (!res.ok) return;
+      const files = await res.json();
+      if (!Array.isArray(files)) return;
+
+      const white = [];
+      const black = [];
+      files.forEach(f => {
+        if (!f || f.type !== 'file' || !f.name) return;
+        const match = f.name.match(/^(.+)\.(jpe?g|png|webp|gif)$/i);
+        if (!match) return;
+        const stem = match[1];
+        if (/w$/i.test(stem)) white.push(f.name);
+        else if (/b$/i.test(stem)) black.push(f.name);
+      });
+
+      if (white.length) BG_WHITE = white;
+      if (black.length) BG_BLACK = black;
+      if (white.length || black.length) rerollAllCardBackgrounds();
+    } catch (err) {
+      // Network blocked or rate-limited: keep using the built-in fallback list.
+    }
+  }
+  loadBgManifest();
 
   // Keyboard support: ArrowUp / ArrowDown / PageUp / PageDown
   window.addEventListener('keydown', (e) => {
