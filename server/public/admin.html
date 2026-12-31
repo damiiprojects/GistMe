@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GistMe — Add a gist</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 40px 16px;
+    background: #0b0b0d;
+    color: #f2f2f2;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .card {
+    width: 100%;
+    max-width: 480px;
+  }
+  h1 { font-size: 1.3rem; margin: 0 0 6px; }
+  p.sub { opacity: 0.6; font-size: 0.85rem; margin: 0 0 24px; }
+  label { display: block; font-size: 0.8rem; font-weight: 600; opacity: 0.8; margin: 18px 0 6px; }
+  textarea, input, select {
+    width: 100%;
+    background: #1a1a1e;
+    border: 1px solid #2d2d33;
+    border-radius: 10px;
+    color: #f2f2f2;
+    padding: 12px 14px;
+    font-size: 0.95rem;
+    font-family: inherit;
+  }
+  textarea { min-height: 140px; resize: vertical; line-height: 1.5; }
+  textarea:focus, input:focus, select:focus { outline: none; border-color: #5c6bff; }
+  button {
+    margin-top: 22px;
+    width: 100%;
+    padding: 13px;
+    border: none;
+    border-radius: 10px;
+    background: #5c6bff;
+    color: #fff;
+    font-size: 0.95rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button:active:not(:disabled) { transform: scale(0.98); }
+  #msg {
+    margin-top: 14px;
+    font-size: 0.85rem;
+    min-height: 1.2em;
+  }
+  #msg.ok { color: #5fe396; }
+  #msg.err { color: #ff6b6b; }
+  .key-row { display: flex; gap: 8px; align-items: center; }
+  .key-row input { flex: 1; }
+  .key-row button {
+    margin-top: 0;
+    width: auto;
+    white-space: nowrap;
+    padding: 12px 16px;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Add a gist</h1>
+  <p class="sub">Paste the gist text, pick a category, hit submit. It goes live on the feed right away.</p>
+
+  <div id="keyGate">
+    <label>Admin key</label>
+    <div class="key-row">
+      <input id="adminKey" type="password" placeholder="paste admin key" autocomplete="off">
+      <button id="saveKey" type="button">Save</button>
+    </div>
+  </div>
+
+  <form id="form">
+    <label>Gist text</label>
+    <textarea id="text" placeholder="So apparently my cousin's &quot;business trip&quot; to Abuja was actually..." required></textarea>
+
+    <label>Category</label>
+    <input id="category" list="categories" placeholder="family" required>
+    <datalist id="categories">
+      <option value="family">
+      <option value="relationships">
+      <option value="work">
+      <option value="friends">
+      <option value="school">
+      <option value="money">
+      <option value="neighbors">
+    </datalist>
+
+    <label>Tone tags <span style="font-weight:400; opacity:0.6;">(comma separated, optional)</span></label>
+    <input id="toneTags" placeholder="funny, dramatic">
+
+    <label>Status</label>
+    <select id="status">
+      <option value="live" selected>live (visible on the feed now)</option>
+      <option value="pending">pending (hidden until reviewed)</option>
+    </select>
+
+    <button id="submitBtn" type="submit">Add gist</button>
+    <div id="msg"></div>
+  </form>
+</div>
+
+<script>
+  const keyGate = document.getElementById('keyGate');
+  const adminKeyInput = document.getElementById('adminKey');
+  const form = document.getElementById('form');
+  const msg = document.getElementById('msg');
+  const submitBtn = document.getElementById('submitBtn');
+
+  const KEY_STORAGE = 'gistme_admin_key';
+
+  function getStoredKey() { return localStorage.getItem(KEY_STORAGE) || ''; }
+  function refreshKeyGate() {
+    const key = getStoredKey();
+    adminKeyInput.value = key;
+    keyGate.style.display = key ? 'none' : 'block';
+  }
+  refreshKeyGate();
+
+  document.getElementById('saveKey').addEventListener('click', () => {
+    localStorage.setItem(KEY_STORAGE, adminKeyInput.value.trim());
+    refreshKeyGate();
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const key = getStoredKey();
+    if (!key) { keyGate.style.display = 'block'; return; }
+
+    const text = document.getElementById('text').value.trim();
+    const category = document.getElementById('category').value.trim();
+    const toneTags = document.getElementById('toneTags').value
+      .split(',').map(t => t.trim()).filter(Boolean);
+    const status = document.getElementById('status').value;
+
+    submitBtn.disabled = true;
+    msg.textContent = 'Submitting...';
+    msg.className = '';
+
+    try {
+      const res = await fetch('/api/gists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-key': key },
+        body: JSON.stringify({ text, category, tone_tags: toneTags, status }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'failed');
+
+      msg.textContent = 'Added! id ' + data.id;
+      msg.className = 'ok';
+      document.getElementById('text').value = '';
+      document.getElementById('toneTags').value = '';
+      document.getElementById('text').focus();
+    } catch (err) {
+      msg.textContent = 'Error: ' + err.message;
+      msg.className = 'err';
+      if (String(err.message).toLowerCase().includes('unauthorized')) {
+        localStorage.removeItem(KEY_STORAGE);
+        refreshKeyGate();
+      }
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
