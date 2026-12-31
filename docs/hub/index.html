@@ -16,7 +16,7 @@
     background: #000;
     overflow: hidden;
     overscroll-behavior: none;
-    touch-action: pan-y;
+    touch-action: pan-x pan-y;
     -webkit-tap-highlight-color: transparent;
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   }
@@ -31,7 +31,13 @@
     scroll-snap-type: y mandatory;
     scroll-behavior: smooth;
     -webkit-overflow-scrolling: touch;
-    touch-action: pan-y;
+    /* pan-x is needed here too: touch-action is computed as the
+       intersection of an element and all its ancestors, so restricting
+       this (an ancestor of .gist-pager) to pan-y alone would leave the
+       nested horizontal pager with no allowed pan direction at all and
+       its swipes would silently do nothing. Pinch/double-tap zoom stay
+       blocked since "pinch-zoom" isn't in this allowed set. */
+    touch-action: pan-x pan-y;
     position: relative;
   }
 
@@ -62,6 +68,9 @@
     background-repeat: no-repeat;
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   /* The smaller "rectangle in the middle": a softly blurred copy of the
@@ -118,10 +127,14 @@
   }
 
   .placeholder-content {
+    width: 100%;
+    padding: 0 28px;
+    box-sizing: border-box;
     color: rgba(255,255,255,0.92);
     text-align: center;
     user-select: none;
     -webkit-user-select: none;
+    -webkit-touch-callout: none;
     text-shadow: 0 2px 18px rgba(0,0,0,0.35);
   }
 
@@ -989,12 +1002,31 @@
 
   // Keep only a window of cards in the DOM: load more ahead as the user
   // approaches the end, and unload old ones once far enough behind.
+  //
+  // Appending ahead is always safe mid-scroll (it only adds content below
+  // the viewport, never touches scrollTop). Removing from behind is NOT
+  // safe mid-scroll: native scroll-snap momentum is still live for a
+  // while after a swipe, and yanking the DOM + compensating scrollTop
+  // while the browser is mid-fling/settle fights its own snap physics,
+  // which is what caused the "jumps through several cards" glitch. So
+  // trimBehind() only ever runs once scrolling has fully settled.
+  // If scrolling never settles for a while (someone flicking through
+  // cards back-to-back with no pause), the window could otherwise grow
+  // without bound since trimBehind() is waiting for a quiet moment that
+  // never comes. This is a safety valve, not the normal path: it only
+  // kicks in far past BEHIND_LIMIT, so ordinary swiping never reaches it.
+  const HARD_CAP = BEHIND_LIMIT + AHEAD_BUFFER + 15;
+
   function maintainWindow() {
     const lastLoaded = Number(scroller.lastElementChild.dataset.index);
     if (lastLoaded - currentIndex < AHEAD_BUFFER) {
       appendCards(AHEAD_BUFFER);
     }
+    const firstLoaded = Number(scroller.firstElementChild.dataset.index);
+    if (currentIndex - firstLoaded > HARD_CAP) trimBehind();
+  }
 
+  function trimBehind() {
     let firstLoaded = Number(scroller.firstElementChild.dataset.index);
     if (currentIndex - firstLoaded > BEHIND_LIMIT) {
       // #scroller has scroll-behavior:smooth for user-initiated scrolling;
@@ -1014,6 +1046,16 @@
       scroller.style.scrollBehavior = '';
     }
   }
+
+  let scrollSettleTimer = null;
+  scroller.addEventListener('scroll', () => {
+    clearTimeout(scrollSettleTimer);
+    scrollSettleTimer = setTimeout(trimBehind, 150);
+  }, { passive: true });
+  // Modern browsers fire this the instant a scroll (including a
+  // scroll-snap settle) actually finishes, which is more precise than
+  // the timeout fallback above; harmless to also have both fire.
+  scroller.addEventListener('scrollend', trimBehind, { passive: true });
 
   function handleIntersections(entries) {
     entries.forEach(entry => {
@@ -1214,6 +1256,12 @@
       document.body.classList.remove('peek-mode');
     }
   }
+
+  // Mobile browsers show their own long-press UI (context menu, text-
+  // selection callout) around the same ~500ms-1s mark, which fires a
+  // pointercancel and kills our hold timer before it ever reaches 3s.
+  // Block that native UI so our own gesture can actually complete.
+  scroller.addEventListener('contextmenu', (e) => e.preventDefault());
 
   scroller.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.rail-btn')) return; // don't hijack button taps
