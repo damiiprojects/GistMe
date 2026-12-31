@@ -200,6 +200,15 @@
     padding: 0 28px;
   }
 
+  /* The full-text continuation pages read top-down, so their text always
+     starts at the same spot instead of floating to wherever a vertically
+     centered block of that page's particular length happens to land. */
+  .gist-page--full {
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding-top: 56px;
+  }
+
   .gist-swipe-hint {
     margin-top: 16px;
     font-size: 0.7rem;
@@ -732,11 +741,18 @@
     return text.slice(0, cut).trim() + '…';
   }
 
+  // The full-text pages are top-aligned with their own top padding
+  // (see .gist-page--full), which eats into the height a centered page
+  // gets to use. Measure against that smaller budget so text never runs
+  // down into the page dots.
+  const FULL_PAGE_TOP_PADDING = 56;
+
   function gistContentHtml(gist) {
     const category = escapeHtml(gist.category || 'gist');
-    const fullPages = splitIntoPages(gist.text, getPageCapacity());
+    const capacity = getPageCapacity();
+    const singlePageFits = splitIntoPages(gist.text, capacity).length <= 1;
 
-    if (fullPages.length <= 1) {
+    if (singlePageFits) {
       return `
         <div class="placeholder-content">
           <div class="gist-category">${category}</div>
@@ -745,8 +761,11 @@
       `;
     }
 
+    const fullCapacity = { width: capacity.width, height: Math.max(capacity.height - FULL_PAGE_TOP_PADDING, 100) };
+    const fullPages = splitIntoPages(gist.text, fullCapacity);
+
     const pageHtml = [`
-      <div class="gist-page">
+      <div class="gist-page gist-page--summary">
         <div class="placeholder-content">
           <div class="gist-category">${category}</div>
           <div class="gist-text">${escapeHtml(deriveSummary(gist.text))}</div>
@@ -756,7 +775,7 @@
     `];
     fullPages.forEach(chunk => {
       pageHtml.push(`
-        <div class="gist-page">
+        <div class="gist-page gist-page--full">
           <div class="placeholder-content">
             <div class="gist-text">${escapeHtml(chunk)}</div>
           </div>
@@ -946,14 +965,22 @@
     }
 
     let firstLoaded = Number(scroller.firstElementChild.dataset.index);
-    while (currentIndex - firstLoaded > BEHIND_LIMIT) {
-      const stale = scroller.firstElementChild;
-      if (stale === activeCardEl) break;
-      const cardHeight = stale.getBoundingClientRect().height || scroller.clientHeight;
-      io.unobserve(stale);
-      stale.remove();
-      scroller.scrollTop -= cardHeight;
-      firstLoaded = Number(scroller.firstElementChild.dataset.index);
+    if (currentIndex - firstLoaded > BEHIND_LIMIT) {
+      // #scroller has scroll-behavior:smooth for user-initiated scrolling;
+      // that also applies to a plain scrollTop assignment, which turns this
+      // "invisible" compensation into a visible little glide. Force it
+      // instant for just this adjustment, then restore smooth scrolling.
+      scroller.style.scrollBehavior = 'auto';
+      while (currentIndex - firstLoaded > BEHIND_LIMIT) {
+        const stale = scroller.firstElementChild;
+        if (stale === activeCardEl) break;
+        const cardHeight = stale.getBoundingClientRect().height || scroller.clientHeight;
+        io.unobserve(stale);
+        stale.remove();
+        scroller.scrollTop -= cardHeight;
+        firstLoaded = Number(scroller.firstElementChild.dataset.index);
+      }
+      scroller.style.scrollBehavior = '';
     }
   }
 
