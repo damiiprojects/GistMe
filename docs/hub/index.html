@@ -651,7 +651,17 @@
 
   const INITIAL_COUNT = 15;
   const AHEAD_BUFFER = 5;
-  const BEHIND_LIMIT = 10;
+  // Deliberately generous: removing cards from behind requires shifting
+  // scrollTop by the removed card's height to keep the visible position
+  // stable, and on real phones that height isn't as stable as it looks
+  // -- the browser's address bar hides/shows as you scroll, which keeps
+  // changing 100dvh (and so every .card's actual height) slightly after
+  // the fact, after the measurement was already taken. A mismatch there
+  // fights mandatory scroll-snap and can snap you back a card. A plain
+  // text card is cheap, so it's far simpler and more robust to just not
+  // trim until a session has scrolled through a lot of them, instead of
+  // chasing that race on every single swipe.
+  const BEHIND_LIMIT = 200;
 
   // --- Real gist content, loaded from Supabase -------------------------
   // Starts empty, so every card falls back to the placeholder look until
