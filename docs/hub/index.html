@@ -59,6 +59,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
   }
 
   .placeholder-content {
@@ -287,20 +290,19 @@
 
 <script>
 (function () {
-  const PALETTES = [
-    ['#ff5f6d', '#a84fff'],
-    ['#2af598', '#009efd'],
-    ['#fa709a', '#fee140'],
-    ['#30cfd0', '#330867'],
-    ['#f857a6', '#ff5858'],
-    ['#4568dc', '#b06ab3'],
-    ['#0ba360', '#3cba92'],
-    ['#ee9ca7', '#ffdde1'],
-    ['#2193b0', '#6dd5ed'],
-    ['#ff512f', '#dd2476'],
-    ['#11998e', '#38ef7d'],
-    ['#8e2de2', '#4a00e0'],
-  ];
+  const BG_DIR = '../bg/';
+  const BG_WHITE = ['1W.jpg', '2W.jpg', '3W.jpg', '4W.jpg', '5W.jpg', '6W.jpg', '7W.jpg'];
+  const BG_BLACK = ['1B.jpg', '2B.jpg', '3B.jpg', '4B.jpg', '5B.jpg', '6B.jpg', '7B.jpg'];
+  const darkSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+  function currentBgSet() {
+    return darkSchemeQuery.matches ? BG_BLACK : BG_WHITE;
+  }
+
+  function pickRandomBg() {
+    const set = currentBgSet();
+    return BG_DIR + set[Math.floor(Math.random() * set.length)];
+  }
 
   const USERS = ['@wanderer', '@studio.cuts', '@nightowl', '@pixel.dreams', '@quietstorm', '@lo_fi_lane', '@northbound', '@afterglow', '@tiny.motion', '@driftclub'];
   const DESCS = [
@@ -326,8 +328,7 @@
   const shareIcon = `<svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L7.04 9.81C6.5 9.31 5.79 9 5 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>`;
 
   function buildCard(i) {
-    const [c1, c2] = PALETTES[i % PALETTES.length];
-    const angle = (i * 37) % 360;
+    const bgImage = pickRandomBg();
     const user = USERS[i % USERS.length];
     const desc = DESCS[i % DESCS.length].replace('{n}', i + 1);
     const likes = (1200 + (i * 317) % 48000);
@@ -339,7 +340,7 @@
     card.dataset.index = i;
 
     card.innerHTML = `
-      <div class="card-inner" style="background: linear-gradient(${angle}deg, ${c1}, ${c2});">
+      <div class="card-inner" style="background-image: url('${bgImage}');">
         <div class="placeholder-content">
           <div class="placeholder-num">#${i + 1}</div>
           <div class="placeholder-label">placeholder card</div>
@@ -425,6 +426,13 @@
 
   Array.from(scroller.children).forEach(c => io.observe(c));
   setActiveDot(0);
+
+  // Re-roll backgrounds if the device/browser color theme changes
+  darkSchemeQuery.addEventListener('change', () => {
+    scroller.querySelectorAll('.card-inner').forEach(el => {
+      el.style.backgroundImage = `url('${pickRandomBg()}')`;
+    });
+  });
 
   // Keyboard support: ArrowUp / ArrowDown / PageUp / PageDown
   window.addEventListener('keydown', (e) => {
