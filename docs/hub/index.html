@@ -1251,7 +1251,7 @@
   }, { passive: true });
 
   // --- Press-and-hold to peek the raw background --------------------
-  const HOLD_MS = 3000;
+  const HOLD_MS = 150;
   const HOLD_MOVE_TOLERANCE = 10;
   let holdTimer = null;
   let holdStartPos = null;
@@ -1268,9 +1268,10 @@
   }
 
   // Mobile browsers show their own long-press UI (context menu, text-
-  // selection callout) around the same ~500ms-1s mark, which fires a
-  // pointercancel and kills our hold timer before it ever reaches 3s.
-  // Block that native UI so our own gesture can actually complete.
+  // selection callout) around the ~500ms-1s mark, which fires a
+  // pointercancel and kills our hold timer. Our own threshold is much
+  // shorter than that now, but keep this blocked anyway: this native UI
+  // popping up mid-peek would still be a jarring interruption.
   scroller.addEventListener('contextmenu', (e) => e.preventDefault());
 
   scroller.addEventListener('pointerdown', (e) => {
