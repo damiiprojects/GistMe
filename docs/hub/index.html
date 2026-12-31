@@ -154,6 +154,25 @@
     opacity: 0.5;
   }
 
+  /* --- Real gist content (once loaded from Supabase) --- */
+  .gist-category {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    opacity: 0.7;
+    margin-bottom: 14px;
+  }
+
+  .gist-text {
+    font-size: 1.15rem;
+    line-height: 1.55;
+    font-weight: 500;
+    text-align: left;
+    max-width: 100%;
+    white-space: pre-line;
+  }
+
   /* subtle film-grain / vignette overlay for depth */
   .vignette {
     position: absolute;
@@ -469,8 +488,35 @@
 
 <div id="scroller"></div>
 
+<script src="vendor/supabase.js"></script>
 <script>
 (function () {
+  const SUPABASE_URL = 'https://saqogelaxxqharfiabsw.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_qrhvunA_M4wo7z-IbMYq0A_jcpa2EW1';
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  const DEVICE_ID_KEY = 'gistme_device_id';
+  function getDeviceId() {
+    let id = localStorage.getItem(DEVICE_ID_KEY);
+    if (!id) {
+      id = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+      localStorage.setItem(DEVICE_ID_KEY, id);
+    }
+    return id;
+  }
+  const deviceId = getDeviceId();
+
+  function logInteraction(type, cardId, dwellMs) {
+    if (!cardId) return; // placeholder cards aren't real rows, nothing to log
+    sb.from('interactions').insert({
+      device_id: deviceId,
+      card_id: cardId,
+      type,
+      dwell_ms: dwellMs == null ? null : Math.round(dwellMs)
+    }).then(({ error }) => {
+      if (error) console.warn('GistMe: failed to log interaction', error.message);
+    });
+  }
   const BG_DIR = '../bg/';
   // The Git Trees API (unlike the Contents API) is never served from a
   // stale cache, so newly uploaded images show up right away.
@@ -498,6 +544,48 @@
   const AHEAD_BUFFER = 5;
   const BEHIND_LIMIT = 10;
 
+  // --- Real gist content, loaded from Supabase -------------------------
+  // Starts empty, so every card falls back to the placeholder look until
+  // (and unless) this loads; buildCard() upgrades in place once it does.
+  let LIVE_CARDS = [];
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // The content for card position i: a real gist (wrapping around the
+  // live set, since our content pool is finite but the scroll isn't), or
+  // the placeholder look if nothing has loaded (yet, or at all).
+  function cardContentFor(i) {
+    if (!LIVE_CARDS.length) return null;
+    return LIVE_CARDS[i % LIVE_CARDS.length];
+  }
+
+  async function fetchLiveCards() {
+    try {
+      const { data, error } = await sb
+        .from('gist_cards')
+        .select('id,text,category,tone_tags')
+        .eq('status', 'live')
+        .limit(200);
+      if (error || !data || !data.length) return;
+      LIVE_CARDS = shuffle(data);
+      applyLiveContent();
+    } catch (err) {
+      // Network blocked or Supabase unreachable: keep showing placeholders.
+    }
+  }
+
   const scroller = document.getElementById('scroller');
   const hint = document.getElementById('hint');
   const refreshIndicator = document.getElementById('refresh-indicator');
@@ -505,14 +593,31 @@
   const heartIcon = `<svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
   const shareIcon = `<svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L7.04 9.81C6.5 9.31 5.79 9 5 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>`;
 
+  function placeholderContentHtml(i) {
+    return `
+      <div class="placeholder-num">#${i + 1}</div>
+      <div class="placeholder-label">placeholder card</div>
+      <svg class="icon-shape" viewBox="0 0 24 24" fill="rgba(255,255,255,0.8)"><path d="M18 3H6c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 11l-3.5-4.5-2.5 3.01L8.5 9 5 14h14z"/></svg>
+    `;
+  }
+
+  function gistContentHtml(gist) {
+    return `
+      <div class="gist-category">${escapeHtml(gist.category || 'gist')}</div>
+      <div class="gist-text">${escapeHtml(gist.text)}</div>
+    `;
+  }
+
   function buildCard(i) {
     const bgImage = pickRandomBg();
     const likes = (1200 + (i * 317) % 48000);
     const shares = (5 + (i * 29) % 300);
+    const gist = cardContentFor(i);
 
     const card = document.createElement('section');
     card.className = 'card';
     card.dataset.index = i;
+    card.dataset.cardId = gist ? gist.id : '';
 
     card.innerHTML = `
       <div class="frame" style="background-image: url('${bgImage}');">
@@ -520,9 +625,7 @@
           <div class="card-blur" style="background-image: url('${bgImage}');"></div>
           <div class="card-inner">
             <div class="placeholder-content">
-              <div class="placeholder-num">#${i + 1}</div>
-              <div class="placeholder-label">placeholder card</div>
-              <svg class="icon-shape" viewBox="0 0 24 24" fill="rgba(255,255,255,0.8)"><path d="M18 3H6c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 11l-3.5-4.5-2.5 3.01L8.5 9 5 14h14z"/></svg>
+              ${gist ? gistContentHtml(gist) : placeholderContentHtml(i)}
             </div>
           </div>
         </div>
@@ -565,7 +668,10 @@
       likeIcon.classList.toggle('liked', liked);
       likeCount.textContent = formatCount(liked ? likes + 1 : likes);
       playPop(likeIcon, 'pop');
-      if (liked) showMiniToast(likeBtn, 'Liked');
+      if (liked) {
+        showMiniToast(likeBtn, 'Liked');
+        logInteraction('like', card.dataset.cardId);
+      }
     });
 
     const shareBtn = card.querySelector('.share-btn');
@@ -574,6 +680,7 @@
       e.stopPropagation();
       playPop(shareIcon2, 'shared');
       showMiniToast(shareBtn, 'Shared');
+      logInteraction('share', card.dataset.cardId);
     });
 
     return card;
@@ -606,12 +713,33 @@
 
   function setActiveCard(cardEl) {
     if (activeCardEl === cardEl) return;
-    if (activeCardEl) activeCardEl.classList.remove('is-active');
+    if (activeCardEl) {
+      activeCardEl.classList.remove('is-active');
+      if (activeCardEl.dataset.cardId && activeCardEl._activatedAt) {
+        logInteraction('view', activeCardEl.dataset.cardId, performance.now() - activeCardEl._activatedAt);
+      }
+    }
     activeCardEl = cardEl;
     currentIndex = Number(cardEl.dataset.index);
+    cardEl._activatedAt = performance.now();
     // Defer by a frame so the entrance transition actually has something
     // to animate from, even for a card that was just inserted.
     requestAnimationFrame(() => cardEl.classList.add('is-active'));
+  }
+
+  // Upgrade any already-built placeholder cards once real content arrives
+  // (mirrors rerollAllCardBackgrounds' "fetch resolves after first paint"
+  // pattern below).
+  function applyLiveContent() {
+    scroller.querySelectorAll('.card').forEach(cardEl => {
+      if (cardEl.dataset.cardId) return; // already showing a real gist
+      const i = Number(cardEl.dataset.index);
+      const gist = cardContentFor(i);
+      if (!gist) return;
+      cardEl.dataset.cardId = gist.id;
+      const contentEl = cardEl.querySelector('.placeholder-content');
+      if (contentEl) contentEl.innerHTML = gistContentHtml(gist);
+    });
   }
 
   function loadInitial() {
@@ -710,6 +838,7 @@
     }
   }
   loadBgManifest();
+  fetchLiveCards();
 
   // --- Keyboard support: ArrowUp / ArrowDown / PageUp / PageDown ------
   window.addEventListener('keydown', (e) => {
@@ -767,6 +896,7 @@
     nextIndex = 0;
     activeCardEl = null;
     currentIndex = 0;
+    if (LIVE_CARDS.length) shuffle(LIVE_CARDS);
     loadInitial();
     scroller.scrollTop = 0;
     if (activeCardEl) {
