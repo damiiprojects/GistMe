@@ -195,7 +195,14 @@
     overflow-y: hidden;
     scroll-snap-type: x mandatory;
     -webkit-overflow-scrolling: touch;
-    touch-action: pan-x;
+    /* This covers the whole card, so pan-x alone would block every
+       vertical swipe that happens to start on gist text (which is most
+       of the card). pan-x pan-y lets the browser route each gesture to
+       whichever ancestor can actually scroll in that direction: this
+       element for horizontal (it has overflow-x), #scroller for
+       vertical (this element has overflow-y: hidden, so it naturally
+       isn't a candidate and the gesture bubbles up). */
+    touch-action: pan-x pan-y;
     scrollbar-width: none;
   }
 
@@ -213,14 +220,6 @@
     padding: 0 28px;
   }
 
-  /* The full-text continuation pages read top-down, so their text always
-     starts at the same spot instead of floating to wherever a vertically
-     centered block of that page's particular length happens to land. */
-  .gist-page--full {
-    align-items: flex-start;
-    justify-content: flex-start;
-    padding-top: 56px;
-  }
 
   .gist-swipe-hint {
     margin-top: 16px;
@@ -782,12 +781,6 @@
     return text.slice(0, cut).trim() + '…';
   }
 
-  // The full-text pages are top-aligned with their own top padding
-  // (see .gist-page--full), which eats into the height a centered page
-  // gets to use. Measure against that smaller budget so text never runs
-  // down into the page dots.
-  const FULL_PAGE_TOP_PADDING = 56;
-
   // Panel 1 is always a hook -- a teaser distinct from the gist itself,
   // meant to get someone to keep reading. The actual gist always starts
   // at panel 2, however short it is: there's no "it already fits, skip
@@ -797,8 +790,7 @@
   function gistContentHtml(gist) {
     const category = escapeHtml(gist.category || 'gist');
     const capacity = getPageCapacity();
-    const fullCapacity = { width: capacity.width, height: Math.max(capacity.height - FULL_PAGE_TOP_PADDING, 100) };
-    const fullPages = splitIntoPages(gist.text, fullCapacity);
+    const fullPages = splitIntoPages(gist.text, capacity);
     const hookText = gist.hook && gist.hook.trim() ? gist.hook : deriveSummary(gist.text);
 
     const pageHtml = [`
@@ -812,7 +804,7 @@
     `];
     fullPages.forEach(chunk => {
       pageHtml.push(`
-        <div class="gist-page gist-page--full">
+        <div class="gist-page">
           <div class="placeholder-content">
             <div class="gist-text">${escapeHtml(chunk)}</div>
           </div>
