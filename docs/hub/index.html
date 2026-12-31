@@ -64,6 +64,21 @@
     background-repeat: no-repeat;
   }
 
+  /* On wide (desktop) viewports, keep the card phone-shaped and centered,
+     instead of stretching the background across the whole screen. */
+  @media (min-width: 640px) {
+    .card {
+      width: min(100%, calc(100vh * 9 / 16));
+      max-width: 480px;
+      margin: 0 auto;
+      border-radius: 12px;
+    }
+
+    .card-inner {
+      border-radius: 12px;
+    }
+  }
+
   .placeholder-content {
     color: rgba(255,255,255,0.92);
     text-align: center;
