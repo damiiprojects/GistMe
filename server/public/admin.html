@@ -65,6 +65,26 @@
     white-space: nowrap;
     padding: 12px 16px;
   }
+  hr {
+    border: none;
+    border-top: 1px solid #262629;
+    margin: 36px 0;
+  }
+  .result-list {
+    margin-top: 14px;
+    font-size: 0.82rem;
+    line-height: 1.5;
+  }
+  .result-item {
+    padding: 8px 10px;
+    border-radius: 8px;
+    margin-bottom: 6px;
+    background: #16161a;
+  }
+  .result-item.flagged { background: #241414; color: #ffb3b3; }
+  .count-row { display: flex; gap: 10px; align-items: flex-end; }
+  .count-row > div { flex: 1; }
+  .count-row input, .count-row select { margin-top: 0; }
 </style>
 </head>
 <body>
@@ -111,6 +131,28 @@
     <button id="submitBtn" type="submit">Add gist</button>
     <div id="msg"></div>
   </form>
+
+  <hr>
+
+  <h1>Generate with AI</h1>
+  <p class="sub">Writes a batch of gist cards (hook + full text + category/tone), runs each through a safety check, and inserts only the ones that pass. Flagged ones are shown below but never inserted.</p>
+
+  <div class="count-row">
+    <div>
+      <label>How many</label>
+      <input id="genCount" type="number" min="1" max="20" value="5">
+    </div>
+    <div>
+      <label>Status</label>
+      <select id="genStatus">
+        <option value="live" selected>live</option>
+        <option value="pending">pending</option>
+      </select>
+    </div>
+  </div>
+  <button id="genBtn" type="button">Generate</button>
+  <div id="genMsg"></div>
+  <div id="genResults" class="result-list"></div>
 </div>
 
 <script>
@@ -175,6 +217,58 @@
       }
     } finally {
       submitBtn.disabled = false;
+    }
+  });
+
+  const genBtn = document.getElementById('genBtn');
+  const genMsg = document.getElementById('genMsg');
+  const genResults = document.getElementById('genResults');
+
+  genBtn.addEventListener('click', async () => {
+    const key = getStoredKey();
+    if (!key) { keyGate.style.display = 'block'; return; }
+
+    const count = Math.min(Math.max(parseInt(document.getElementById('genCount').value, 10) || 5, 1), 20);
+    const status = document.getElementById('genStatus').value;
+
+    genBtn.disabled = true;
+    genMsg.textContent = 'Generating ' + count + ' gist(s) and running the safety check -- this can take a little while...';
+    genMsg.className = '';
+    genResults.innerHTML = '';
+
+    try {
+      const res = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-key': key },
+        body: JSON.stringify({ count, status }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'failed');
+
+      genMsg.textContent = `Generated ${data.generated}, inserted ${data.inserted.length}, flagged ${data.flagged.length}.`;
+      genMsg.className = 'ok';
+
+      data.inserted.forEach((card) => {
+        const div = document.createElement('div');
+        div.className = 'result-item';
+        div.textContent = '✓ [' + card.category + '] ' + card.hook;
+        genResults.appendChild(div);
+      });
+      data.flagged.forEach((f) => {
+        const div = document.createElement('div');
+        div.className = 'result-item flagged';
+        div.textContent = '✗ ' + (f.card && f.card.hook ? f.card.hook : '(malformed card)') + ' -- ' + f.reason;
+        genResults.appendChild(div);
+      });
+    } catch (err) {
+      genMsg.textContent = 'Error: ' + err.message;
+      genMsg.className = 'err';
+      if (String(err.message).toLowerCase().includes('unauthorized')) {
+        localStorage.removeItem(KEY_STORAGE);
+        refreshKeyGate();
+      }
+    } finally {
+      genBtn.disabled = false;
     }
   });
 </script>

@@ -2,12 +2,13 @@
   "name": "gistme-server",
   "version": "1.0.0",
   "private": true,
-  "description": "GistMe backend: health check for uptime pings, and an admin endpoint for inserting new gist cards.",
+  "description": "GistMe backend: health check for uptime pings, an admin endpoint for inserting new gist cards, and an AI generation endpoint.",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@supabase/supabase-js": "^2.45.0",
     "express": "^4.19.2"
   }
