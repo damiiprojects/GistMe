@@ -68,8 +68,8 @@
      same image, inset from the frame's own sharp edges, like a mirror. */
   .inner-box {
     position: absolute;
-    left: 22px;
-    right: 22px;
+    left: 38px;
+    right: 38px;
     top: 72px;
     bottom: 134px;
     overflow: hidden;
@@ -83,6 +83,20 @@
     background-position: center;
     background-repeat: no-repeat;
     filter: blur(6px);
+  }
+
+  /* Tint the blur: whiten it a touch on the black backgrounds (dark
+     theme), darken it a touch on the white backgrounds (light theme). */
+  .inner-box::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: rgba(255,255,255,0.1);
+  }
+
+  body.theme-light .inner-box::after {
+    background: rgba(0,0,0,0.1);
   }
 
   .card-inner {
@@ -333,6 +347,11 @@
     return darkSchemeQuery.matches ? BG_BLACK : BG_WHITE;
   }
 
+  function syncThemeClass() {
+    document.body.classList.toggle('theme-light', !darkSchemeQuery.matches);
+  }
+  syncThemeClass();
+
   function pickRandomBg() {
     const set = currentBgSet();
     return BG_DIR + set[Math.floor(Math.random() * set.length)];
@@ -459,6 +478,7 @@
 
   // Re-roll backgrounds if the device/browser color theme changes
   darkSchemeQuery.addEventListener('change', () => {
+    syncThemeClass();
     scroller.querySelectorAll('.card').forEach(cardEl => {
       const bg = `url('${pickRandomBg()}')`;
       const frameEl = cardEl.querySelector('.frame');
