@@ -257,6 +257,7 @@
     inset: 0;
     background: radial-gradient(ellipse at center, rgba(0,0,0,0) 40%, rgba(0,0,0,0.35) 100%);
     pointer-events: none;
+    transition: opacity 0.4s ease;
   }
 
   /* --- Bottom-center action buttons --- */
@@ -358,6 +359,7 @@
     padding-top: calc(16px + env(safe-area-inset-top));
     z-index: 10;
     pointer-events: none;
+    transition: opacity 0.4s ease;
   }
 
   #top-bar span {
@@ -546,6 +548,22 @@
 
   .card.just-refreshed .frame {
     animation: feedFlash 0.5s ease;
+  }
+
+  /* --- Press-and-hold "peek": hide every overlay, leave just the bg ---
+     Specificity has to beat .card.is-active .inner-box/.rail (the
+     entrance-animation rules), so the active card is targeted directly. */
+  body.peek-mode .card.is-active .inner-box,
+  body.peek-mode .card.is-active .rail,
+  body.peek-mode .vignette,
+  body.peek-mode #top-bar {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  body.peek-mode #hint,
+  body.peek-mode #refresh-indicator {
+    opacity: 0 !important;
   }
 </style>
 </head>
@@ -799,6 +817,7 @@
     pager.addEventListener('scroll', () => {
       const idx = Math.round(pager.scrollLeft / pager.clientWidth);
       dots.forEach((d, di) => d.classList.toggle('active', di === idx));
+      scheduleHint();
     }, { passive: true });
   }
 
@@ -947,12 +966,24 @@
 
   loadInitial();
 
-  // Hide the hint right away, then show it again only after the user has
-  // stayed on the current card for a few seconds without scrolling.
+  // Hidden for 7s, shown for 3s, hidden for 7s, ... for as long as the
+  // user sits still; any swipe (up/down/left/right) restarts the cycle
+  // from a fresh 7s of hiding.
+  const HINT_HIDE_MS = 7000;
+  const HINT_SHOW_MS = 3000;
+
+  function hintShowPhase() {
+    hint.style.opacity = '1';
+    hintTimer = setTimeout(hintHidePhase, HINT_SHOW_MS);
+  }
+  function hintHidePhase() {
+    hint.style.opacity = '0';
+    hintTimer = setTimeout(hintShowPhase, HINT_HIDE_MS);
+  }
   function scheduleHint() {
     clearTimeout(hintTimer);
     hint.style.opacity = '0';
-    hintTimer = setTimeout(() => { hint.style.opacity = '1'; }, 3000);
+    hintTimer = setTimeout(hintShowPhase, HINT_HIDE_MS);
   }
   scheduleHint();
 
@@ -1127,7 +1158,7 @@
     if (dy > 0 && scroller.scrollTop <= 0) {
       pullDistance = dy * 0.5;
       setPullVisual(pullDistance);
-      if (dy > 8) e.preventDefault();
+      if (dy > 8) { e.preventDefault(); scheduleHint(); }
     } else {
       pulling = false;
     }
@@ -1166,6 +1197,44 @@
       wheelPull = 0;
     }
   }, { passive: true });
+
+  // --- Press-and-hold to peek the raw background --------------------
+  const HOLD_MS = 3000;
+  const HOLD_MOVE_TOLERANCE = 10;
+  let holdTimer = null;
+  let holdStartPos = null;
+  let peeking = false;
+
+  function endPeek() {
+    clearTimeout(holdTimer);
+    holdTimer = null;
+    holdStartPos = null;
+    if (peeking) {
+      peeking = false;
+      document.body.classList.remove('peek-mode');
+    }
+  }
+
+  scroller.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.rail-btn')) return; // don't hijack button taps
+    holdStartPos = { x: e.clientX, y: e.clientY };
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      peeking = true;
+      document.body.classList.add('peek-mode');
+    }, HOLD_MS);
+  });
+
+  scroller.addEventListener('pointermove', (e) => {
+    if (!holdStartPos) return;
+    const dx = e.clientX - holdStartPos.x;
+    const dy = e.clientY - holdStartPos.y;
+    if (Math.hypot(dx, dy) > HOLD_MOVE_TOLERANCE) endPeek();
+  });
+
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(evt => {
+    scroller.addEventListener(evt, endPeek);
+  });
 })();
 </script>
 </body>
