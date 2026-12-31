@@ -23,14 +23,14 @@ create index if not exists gist_cards_created_at_idx on public.gist_cards (creat
 
 -- ---------------------------------------------------------------------
 -- interactions: append-only log of every device's action on a card.
--- 'view' rows carry the dwell time; like/dislike/share are instantaneous.
+-- 'view' rows carry the dwell time; like/share are instantaneous.
 -- ---------------------------------------------------------------------
 create table if not exists public.interactions (
   id          bigint generated always as identity primary key,
   device_id   text not null,
   card_id     uuid not null references public.gist_cards (id) on delete cascade,
   type        text not null
-                check (type in ('view', 'like', 'dislike', 'share')),
+                check (type in ('view', 'like', 'share')),
   dwell_ms    integer,
   "timestamp" timestamptz not null default now()
 );
