@@ -104,7 +104,7 @@
     background: rgba(255,255,255,0.1);
   }
 
-  body.theme-light .inner-box::after {
+  .card.theme-light .inner-box::after {
     background: rgba(0,0,0,0.1);
   }
 
@@ -138,7 +138,7 @@
     text-shadow: 0 2px 18px rgba(0,0,0,0.35);
   }
 
-  body.theme-light .placeholder-content {
+  .card.theme-light .placeholder-content {
     color: rgba(0,0,0,0.88);
     text-shadow: 0 2px 18px rgba(255,255,255,0.45);
   }
@@ -251,7 +251,7 @@
     transition: background 0.2s ease;
   }
 
-  body.theme-light .gist-page-dot {
+  .card.theme-light .gist-page-dot {
     background: rgba(0,0,0,0.3);
   }
 
@@ -259,7 +259,7 @@
     background: rgba(255,255,255,0.95);
   }
 
-  body.theme-light .gist-page-dot.active {
+  .card.theme-light .gist-page-dot.active {
     background: rgba(0,0,0,0.85);
   }
 
@@ -301,7 +301,7 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  body.theme-light .rail-btn {
+  .card.theme-light .rail-btn {
     color: #000;
   }
 
@@ -317,7 +317,7 @@
     transition: transform 0.15s ease, background 0.15s ease;
   }
 
-  body.theme-light .rail-icon {
+  .card.theme-light .rail-icon {
     background: rgba(0,0,0,0.14);
   }
 
@@ -326,12 +326,12 @@
     background: rgba(255,255,255,0.28);
   }
 
-  body.theme-light .rail-btn:active .rail-icon {
+  .card.theme-light .rail-btn:active .rail-icon {
     background: rgba(0,0,0,0.28);
   }
 
   .rail-icon.liked,
-  body.theme-light .rail-icon.liked {
+  .card.theme-light .rail-icon.liked {
     background: rgba(255,59,92,0.9);
   }
 
@@ -341,12 +341,12 @@
     fill: #fff;
   }
 
-  body.theme-light .rail-icon svg {
+  .card.theme-light .rail-icon svg {
     fill: #000;
   }
 
   .rail-icon.liked svg,
-  body.theme-light .rail-icon.liked svg {
+  .card.theme-light .rail-icon.liked svg {
     fill: #fff;
   }
 
@@ -356,7 +356,7 @@
     text-shadow: 0 1px 6px rgba(0,0,0,0.5);
   }
 
-  body.theme-light .rail-count {
+  .card.theme-light .rail-count {
     text-shadow: 0 1px 6px rgba(255,255,255,0.6);
   }
 
@@ -649,7 +649,21 @@
     return Math.floor(i / 7) % 2 === 0;
   }
 
+  // A panel's UI (text, rail icons, page dots) has to match ITS OWN
+  // background, not just the device's raw theme preference -- a panel in
+  // an "opposite color" block is showing a white bg on a dark device (or
+  // vice versa), and light-on-light/dark-on-dark text would be unreadable.
+  // So each card carries its own resolved light/dark identity, independent
+  // of whichever set (theme or opposite) it actually drew its image from.
+  function cardIsLight(i) {
+    const osIsDark = darkSchemeQuery.matches;
+    return blockIsThemeColor(i) ? !osIsDark : osIsDark;
+  }
+
   function syncThemeClass() {
+    // Bootstrap guess before any card exists yet -- setActiveCard() below
+    // takes over and re-syncs this from the actual active card's color as
+    // soon as the first one is built, including on every later swipe.
     document.body.classList.toggle('theme-light', !darkSchemeQuery.matches);
   }
   syncThemeClass();
@@ -851,6 +865,7 @@
 
     const card = document.createElement('section');
     card.className = 'card';
+    card.classList.toggle('theme-light', cardIsLight(i));
     card.dataset.index = i;
     card.dataset.cardId = gist ? gist.id : '';
 
@@ -957,6 +972,10 @@
     activeCardEl = cardEl;
     currentIndex = Number(cardEl.dataset.index);
     cardEl._activatedAt = performance.now();
+    // The top bar and pull-to-refresh indicator live outside any one card,
+    // so they follow whichever card is currently active -- matching ITS
+    // resolved color, not just the raw device theme.
+    document.body.classList.toggle('theme-light', cardEl.classList.contains('theme-light'));
     // Defer by a frame so the entrance transition actually has something
     // to animate from, even for a card that was just inserted.
     requestAnimationFrame(() => cardEl.classList.add('is-active'));
@@ -1080,12 +1099,22 @@
 
   function rerollAllCardBackgrounds() {
     scroller.querySelectorAll('.card').forEach(cardEl => {
-      const bg = `url('${pickRandomBg(Number(cardEl.dataset.index))}')`;
+      const i = Number(cardEl.dataset.index);
+      const bg = `url('${pickRandomBg(i)}')`;
       const frameEl = cardEl.querySelector('.frame');
       if (frameEl) frameEl.style.backgroundImage = bg;
       const blurLayer = cardEl.querySelector('.card-blur');
       if (blurLayer) blurLayer.style.backgroundImage = bg;
+      // The OS theme flipping changes which absolute color every block
+      // resolves to (even an "opposite" block), so each card's own
+      // light/dark identity has to be recomputed along with its image.
+      cardEl.classList.toggle('theme-light', cardIsLight(i));
     });
+    // The active card's resolved color may have just changed too --
+    // resync the body-level chrome (top bar, refresh indicator) from it.
+    if (activeCardEl) {
+      document.body.classList.toggle('theme-light', activeCardEl.classList.contains('theme-light'));
+    }
   }
 
   // Re-roll backgrounds if the device/browser color theme changes
