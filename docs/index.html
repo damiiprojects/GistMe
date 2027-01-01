@@ -116,10 +116,12 @@
   }
 
   .wordmark {
-    font-size: 1.7rem;
-    font-weight: 800;
-    letter-spacing: -0.5px;
-    margin-bottom: 12px;
+    display: block;
+    width: 100%;
+    max-width: 220px;
+    height: auto;
+    margin: 0 auto 14px;
+    filter: drop-shadow(0 2px 14px rgba(0,0,0,0.35));
   }
 
   .tagline {
@@ -163,7 +165,7 @@
   <div class="box" id="box">
     <div class="box-blur" id="boxBlur"></div>
     <div class="box-content">
-      <div class="wordmark">GistMe</div>
+      <img class="wordmark" src="logo.png" alt="GistMe">
       <div class="tagline">The hottest gist, served anonymously.<br>No names, no judgment — just the tea.</div>
       <a class="enter-btn" href="hub/">Enter the feed</a>
     </div>
