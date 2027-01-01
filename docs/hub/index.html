@@ -723,11 +723,19 @@
         .select('id,text,hook,category,tone_tags')
         .eq('status', 'live')
         .limit(200);
-      if (error || !data || !data.length) return;
+      if (error) {
+        // Was silently swallowed before -- log it, since this is the
+        // difference between "no live gists yet" and "the API key/table
+        // is actually misconfigured", which otherwise look identical
+        // (always just placeholder cards, no error visible anywhere).
+        console.error('GistMe: fetchLiveCards failed', error);
+        return;
+      }
+      if (!data || !data.length) return;
       LIVE_CARDS = shuffle(data);
       applyLiveContent();
     } catch (err) {
-      // Network blocked or Supabase unreachable: keep showing placeholders.
+      console.error('GistMe: fetchLiveCards threw', err);
     }
   }
 
