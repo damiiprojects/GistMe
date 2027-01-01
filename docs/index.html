@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GistMe</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<style>
+  :root {
+    color-scheme: dark;
+  }
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+  html, body {
+    height: 100%;
+  }
+  body {
+    background: #000;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* .frame is the vertical "phone screen" itself (full width on mobile,
+     capped and centered on wide/desktop viewports) -- same shape as the
+     feed's own cards, so the home page reads as part of the same app. */
+  .frame {
+    position: relative;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  @media (min-width: 640px) {
+    .frame {
+      width: min(100%, calc(100vh * 9 / 16));
+      max-width: 480px;
+      margin: 0 auto;
+      border-radius: 12px;
+    }
+  }
+
+  .vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 40%, rgba(0,0,0,0.35) 100%);
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+
+  /* The blurred box in the middle -- same "mirror of the bg" look as a
+     feed card's inner-box, just much smaller: this only ever holds a
+     short wordmark + tagline + one button, nowhere near a full gist. */
+  .box {
+    position: absolute;
+    left: 32px;
+    right: 32px;
+    top: 50%;
+    transform: translateY(-50%);
+    max-width: 320px;
+    margin: 0 auto;
+    border-radius: 18px;
+    overflow: hidden;
+    transition: opacity 0.3s ease;
+  }
+
+  .box-blur {
+    position: absolute;
+    inset: -12%;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    filter: blur(6px);
+  }
+
+  /* Tint the blur: whiten it a touch on black backgrounds (dark theme),
+     darken it a touch on white backgrounds (light theme) -- same trick
+     as the feed cards. */
+  .box::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: rgba(255,255,255,0.1);
+  }
+
+  body.theme-light .box::after {
+    background: rgba(0,0,0,0.1);
+  }
+
+  .box-content {
+    position: relative;
+    padding: 30px 26px;
+    text-align: center;
+    color: rgba(255,255,255,0.92);
+    text-shadow: 0 2px 18px rgba(0,0,0,0.35);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  body.theme-light .box-content {
+    color: rgba(0,0,0,0.88);
+    text-shadow: 0 2px 18px rgba(255,255,255,0.45);
+  }
+
+  .wordmark {
+    font-size: 1.7rem;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    margin-bottom: 12px;
+  }
+
+  .tagline {
+    font-size: 0.95rem;
+    line-height: 1.5;
+    font-weight: 500;
+    opacity: 0.85;
+    margin-bottom: 22px;
+  }
+
+  .enter-btn {
+    display: inline-block;
+    padding: 11px 28px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.16);
+    backdrop-filter: blur(6px);
+    color: inherit;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.88rem;
+    letter-spacing: 0.3px;
+  }
+
+  body.theme-light .enter-btn {
+    background: rgba(0,0,0,0.12);
+  }
+
+  /* --- Press-and-hold "peek": hide the box and vignette, leave just
+     the raw background -- same gesture as the feed. --- */
+  body.peek-mode .box,
+  body.peek-mode .vignette {
+    opacity: 0;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<div class="frame" id="frame">
+  <div class="vignette"></div>
+  <div class="box" id="box">
+    <div class="box-blur" id="boxBlur"></div>
+    <div class="box-content">
+      <div class="wordmark">GistMe</div>
+      <div class="tagline">The hottest gist, served anonymously.<br>No names, no judgment — just the tea.</div>
+      <a class="enter-btn" href="hub/">Enter the feed</a>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const BG_DIR = 'bg/';
+  // The Git Trees API (unlike the Contents API) is never served from a
+  // stale cache, so newly uploaded images show up right away.
+  const BG_MANIFEST_URL = 'https://api.github.com/repos/damiiprojects/GistMe/git/trees/main?recursive=1';
+  // Fallback set, used until (or unless) the live file listing above loads.
+  let BG_WHITE = ['1W.jpg', '2W.jpg', '3W.jpg', '4W.jpg', '5W.jpg', '6W.jpg', '7W.jpg'];
+  let BG_BLACK = ['1B.jpg', '2B.jpg', '3B.jpg', '4B.jpg', '5B.jpg', '6B.jpg', '7B.jpg'];
+  const darkSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+  function currentBgSet() {
+    return darkSchemeQuery.matches ? BG_BLACK : BG_WHITE;
+  }
+
+  function syncThemeClass() {
+    document.body.classList.toggle('theme-light', !darkSchemeQuery.matches);
+  }
+  syncThemeClass();
+
+  const frameEl = document.getElementById('frame');
+  const boxBlurEl = document.getElementById('boxBlur');
+
+  function pickRandomBg() {
+    const set = currentBgSet();
+    return BG_DIR + set[Math.floor(Math.random() * set.length)];
+  }
+
+  // Picked once per page load -- a plain refresh is what re-randomizes it.
+  function applyBg() {
+    const url = `url('${pickRandomBg()}')`;
+    frameEl.style.backgroundImage = url;
+    boxBlurEl.style.backgroundImage = url;
+  }
+  applyBg();
+
+  // Re-roll if the device/browser color theme changes mid-visit.
+  darkSchemeQuery.addEventListener('change', () => {
+    syncThemeClass();
+    applyBg();
+  });
+
+  // Pull the live list of files in docs/bg so new backgrounds dropped into
+  // that folder (named like "8W.jpg" / "9B.jpg") show up with no code change.
+  async function loadBgManifest() {
+    try {
+      const res = await fetch(BG_MANIFEST_URL);
+      if (!res.ok) return;
+      const data = await res.json();
+      const entries = Array.isArray(data.tree) ? data.tree : [];
+
+      const white = [];
+      const black = [];
+      entries.forEach(entry => {
+        if (!entry || entry.type !== 'blob' || !entry.path) return;
+        if (!entry.path.startsWith('docs/bg/')) return;
+        const name = entry.path.slice('docs/bg/'.length);
+        if (name.includes('/')) return; // ignore any nested folders
+        const match = name.match(/^(.+)\.(jpe?g|png|webp|gif)$/i);
+        if (!match) return;
+        const stem = match[1];
+        if (/w$/i.test(stem)) white.push(name);
+        else if (/b$/i.test(stem)) black.push(name);
+      });
+
+      if (white.length) BG_WHITE = white;
+      if (black.length) BG_BLACK = black;
+      if (white.length || black.length) applyBg();
+    } catch (err) {
+      // Network blocked or rate-limited: keep using the built-in fallback list.
+    }
+  }
+  loadBgManifest();
+
+  // --- Press-and-hold to peek the raw background ----------------------
+  const HOLD_MS = 150;
+  const HOLD_MOVE_TOLERANCE = 10;
+  let holdTimer = null;
+  let holdStartPos = null;
+  let peeking = false;
+
+  function endPeek() {
+    clearTimeout(holdTimer);
+    holdTimer = null;
+    holdStartPos = null;
+    if (peeking) {
+      peeking = false;
+      document.body.classList.remove('peek-mode');
+    }
+  }
+
+  // Mobile browsers show their own long-press UI (context menu, text-
+  // selection callout) around the ~500ms-1s mark, which fires a
+  // pointercancel and kills our hold timer. Our own threshold is much
+  // shorter than that now, but keep this blocked anyway: this native UI
+  // popping up mid-peek would still be a jarring interruption.
+  frameEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  frameEl.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.enter-btn')) return; // don't hijack the button tap
+    holdStartPos = { x: e.clientX, y: e.clientY };
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      peeking = true;
+      document.body.classList.add('peek-mode');
+    }, HOLD_MS);
+  });
+
+  frameEl.addEventListener('pointermove', (e) => {
+    if (!holdStartPos) return;
+    const dx = e.clientX - holdStartPos.x;
+    const dy = e.clientY - holdStartPos.y;
+    if (Math.hypot(dx, dy) > HOLD_MOVE_TOLERANCE) endPeek();
+  });
+
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(evt => {
+    frameEl.addEventListener(evt, endPeek);
+  });
+})();
+</script>
+</body>
+</html>
