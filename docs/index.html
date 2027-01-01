@@ -205,13 +205,16 @@
 
 <script>
 (function () {
-  const BG_DIR = 'bg/';
+  // The home page uses its own background set (docs/bg/hp), separate from
+  // the hub feed's (docs/bg) -- same naming convention, "<n>W.jpg"/"<n>B.jpg".
+  const BG_DIR = 'bg/hp/';
+  const BG_MANIFEST_PREFIX = 'docs/bg/hp/';
   // The Git Trees API (unlike the Contents API) is never served from a
   // stale cache, so newly uploaded images show up right away.
   const BG_MANIFEST_URL = 'https://api.github.com/repos/damiiprojects/GistMe/git/trees/main?recursive=1';
   // Fallback set, used until (or unless) the live file listing above loads.
-  let BG_WHITE = ['1W.jpg', '2W.jpg', '3W.jpg', '4W.jpg', '5W.jpg', '6W.jpg', '7W.jpg'];
-  let BG_BLACK = ['1B.jpg', '2B.jpg', '3B.jpg', '4B.jpg', '5B.jpg', '6B.jpg', '7B.jpg'];
+  let BG_WHITE = ['1W.jpg', '3W.jpg', '4W.jpg', '8W.jpg', '13W.jpg', '18W.jpg', '20W.jpg', '21W.jpg', '22W.jpg'];
+  let BG_BLACK = ['4B.jpg', '9B.jpg', '13B.jpg', '15B.jpg', '17B.jpg', '18B.jpg', '19B.jpg', '21B.jpg', '24B.jpg'];
   const darkSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
   function currentBgSet() {
@@ -258,8 +261,8 @@
       const black = [];
       entries.forEach(entry => {
         if (!entry || entry.type !== 'blob' || !entry.path) return;
-        if (!entry.path.startsWith('docs/bg/')) return;
-        const name = entry.path.slice('docs/bg/'.length);
+        if (!entry.path.startsWith(BG_MANIFEST_PREFIX)) return;
+        const name = entry.path.slice(BG_MANIFEST_PREFIX.length);
         if (name.includes('/')) return; // ignore any nested folders
         const match = name.match(/^(.+)\.(jpe?g|png|webp|gif)$/i);
         if (!match) return;
